@@ -46,23 +46,51 @@ jobs:
             rm -f "jni/Struct/$f"
           done
           
-          # 4. ล้างโค้ดระบบโกงเก่าใน jni/Struct/ (Hook.h, AimKill.h ฯลฯ) ให้เหลือเฉพาะ #include พื้นฐาน
-          for old_h in jni/Struct/Hook.h jni/Struct/AimKill.h jni/Struct/Aimbot.h jni/Struct/Esp.h jni/Struct/Chams.h; do
+          # 4. ล้างโค้ดระบบโกงเก่าใน jni/Struct/ ทั้งหมด (รวม SilentAim.h ที่ชนกับ Aimsilent.h)
+          for old_h in jni/Struct/Hook.h jni/Struct/AimKill.h jni/Struct/SilentAim.h jni/Struct/AimSilent.h jni/Struct/Aimbot.h jni/Struct/Esp.h jni/Struct/Chams.h; do
             if [ -f "$old_h" ]; then
-              grep -E '^[[:space:]]*#include' "$old_h" | grep -vE 'AimKill|Hook\.h' > "${old_h}.clean" || true
+              grep -E '^[[:space:]]*#include' "$old_h" | grep -vE 'AimKill|SilentAim|AimSilent|Hook\.h' > "${old_h}.clean" || true
               sed -i '1i #pragma once' "${old_h}.clean"
               mv "${old_h}.clean" "$old_h"
             fi
           done
           
-          # 5. บังคับใส่ #pragma once หัวไฟล์ .h ทุกตัวใน jni/ และ jni/Struct/
+          # 5. เติมตัวแปรที่ขาดใน jni/Bools.h (g_GlWidth, g_GlHeight, AimKillSend, FastFire, AutoFire, EspGrenade ฯลฯ)
+          cat << 'EOF' >> jni/Bools.h
+
+          // Auto-patched missing globals for SONTEEN SENSI
+          int g_GlWidth = 0;
+          int g_GlHeight = 0;
+          bool AimKillSend = false;
+          bool EnableNightMode = false;
+          bool FastFire = false;
+          bool AutoFire = false;
+          bool AutoFireV2 = false;
+          bool EspGrenade = false;
+          bool EspAlert = false;
+          EOF
+          
+          # 6. ตรวจสอบและเติม helper U3DStr ถ้ายังไม่มีใน Class.h
+          if ! grep -rq "U3DStr" jni/; then
+            cat << 'EOF' >> jni/Class.h
+
+          #ifndef U3DSTR_DEFINED
+          #define U3DSTR_DEFINED
+          static inline void* U3DStr(const char* str) {
+              return Il2CppString::Create(str);
+          }
+          #endif
+          EOF
+          fi
+          
+          # 7. บังคับใส่ #pragma once หัวไฟล์ .h ทุกตัวใน jni/ และ jni/Struct/
           for h in jni/*.h jni/Struct/*.h; do
             if [ -f "$h" ]; then
               sed -i '1i #pragma once' "$h"
             fi
           done
           
-          # 6. แก้ path ใน Main.cpp ให้เรียก Toggle.h ตรงๆ และลบ CascadiaCode.h ที่ซ้ำ
+          # 8. แก้ path ใน Main.cpp ให้เรียก Toggle.h ตรงๆ และลบ CascadiaCode.h ที่ซ้ำ
           sed -i '/CascadiaCode\.h/d' jni/Main.cpp
           sed -i 's|#include "Im[Gg]ui/Toggle.h"|#include "Toggle.h"|g' jni/Main.cpp
           
@@ -76,7 +104,7 @@ jobs:
           EOF
           fi
           
-          # 7. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และไฟล์ใน jni/
+          # 9. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และไฟล์ใน jni/
           find jni -depth -mindepth 1 | while read path; do
             dir=$(dirname "$path")
             base=$(basename "$path")
@@ -86,7 +114,7 @@ jobs:
             fi
           done
           
-          # 8. สร้าง Android.mk อัตโนมัติ (แยก libdobby.a ตามสถาปัตยกรรม)
+          # 10. สร้าง Android.mk อัตโนมัติ (แยก libdobby.a ตามสถาปัตยกรรม)
           cat << 'EOF' > jni/Android.mk
           LOCAL_PATH := $(call my-dir)
 
@@ -116,7 +144,7 @@ jobs:
           include $(BUILD_SHARED_LIBRARY)
           EOF
 
-          # 9. ตั้งค่า Application.mk
+          # 11. ตั้งค่า Application.mk
           cat << 'EOF' > jni/Application.mk
           APP_ABI := arm64-v8a armeabi-v7a
           APP_PLATFORM := android-24
