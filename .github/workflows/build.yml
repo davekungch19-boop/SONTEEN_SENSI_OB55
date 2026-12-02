@@ -35,28 +35,19 @@ jobs:
           
           rm -rf jni/Kuydum
           
-          # 3. ก๊อปปี้ไฟล์โค้ดใหม่ของ SONTEEN SENSI มาทับทั้งใน jni/ และ jni/Struct/ (แก้ redefinition)
+          # 3. ก๊อปปี้ไฟล์โค้ดใหม่ของ SONTEEN SENSI มาไว้ที่ jni/ และลบตัวซ้ำใน jni/Struct/ ทิ้ง
           for f in Main.cpp Class.h Bypass.h Bools.h Rect.h ESP.h aimbot.h AIMKILL_OB55.h Aimsilent.h Chams.h AntiReport_Loby_Ban_Fixs_Update.h Application.mk; do
             LATEST=$(find _unpack . -maxdepth 5 -name "$f" -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
             if [ -n "$LATEST" ] && [ -f "$LATEST" ]; then
               if [ ! -e "jni/$f" ] || [ "$(realpath "$LATEST")" != "$(realpath "jni/$f")" ]; then
                 cp -f "$LATEST" "jni/$f"
               fi
-              # ถ้ามีไฟล์ชื่อเดียวกันใน jni/Struct/ ให้ทับด้วยไฟล์ใหม่ทั้งหมด
-              if [ -f "jni/Struct/$f" ]; then
-                cp -f "jni/$f" "jni/Struct/$f"
-              fi
             fi
+            # ลบไฟล์ชื่อซ้ำใน jni/Struct/ เพื่อไม่ให้ประกาศตัวแปรชนกัน (redefinition)
+            rm -f "jni/Struct/$f"
           done
           
-          # 4. ใส่ #pragma once หัวไฟล์ .h ระดับบนสุดทั้งหมด กันถูก include ซ้ำซ้อน
-          for h in jni/*.h jni/Struct/*.h; do
-            if [ -f "$h" ] && ! grep -q "#pragma once" "$h"; then
-              sed -i '1i #pragma once' "$h"
-            fi
-          done
-          
-          # 5. แก้ path ใน Main.cpp ให้เรียก Toggle.h ตรงๆ
+          # 4. แก้ path ใน Main.cpp ให้เรียก Toggle.h ตรงๆ และลบ CascadiaCode.h ที่ซ้ำ
           sed -i '/CascadiaCode\.h/d' jni/Main.cpp
           sed -i 's|#include "Im[Gg]ui/Toggle.h"|#include "Toggle.h"|g' jni/Main.cpp
           
@@ -70,7 +61,7 @@ jobs:
           EOF
           fi
           
-          # 6. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และไฟล์ใน jni/
+          # 5. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และไฟล์ใน jni/
           find jni -depth -mindepth 1 | while read path; do
             dir=$(dirname "$path")
             base=$(basename "$path")
@@ -80,7 +71,7 @@ jobs:
             fi
           done
           
-          # 7. สร้าง Android.mk อัตโนมัติ (แยก libdobby.a ตามสถาปัตยกรรม)
+          # 6. สร้าง Android.mk อัตโนมัติ (แยก libdobby.a ตามสถาปัตยกรรม)
           cat << 'EOF' > jni/Android.mk
           LOCAL_PATH := $(call my-dir)
 
@@ -110,7 +101,7 @@ jobs:
           include $(BUILD_SHARED_LIBRARY)
           EOF
 
-          # 8. ตั้งค่า Application.mk
+          # 7. ตั้งค่า Application.mk
           cat << 'EOF' > jni/Application.mk
           APP_ABI := arm64-v8a armeabi-v7a
           APP_PLATFORM := android-24
