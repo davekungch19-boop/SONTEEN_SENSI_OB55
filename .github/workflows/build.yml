@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Auto-unpack all zips and locate jni
+      - name: Unpack base jni and merge SONTEEN files
         run: |
           mkdir -p _unpack jni
           for z in *.zip; do
@@ -20,22 +20,37 @@ jobs:
             fi
           done
           
-          # ค้นหาโฟลเดอร์ที่มี Android.mk อยู่ข้างใน
-          FOUND_MK=$(find _unpack -name "Android.mk" | head -n 1)
-          if [ -n "$FOUND_MK" ]; then
-            SRC_DIR=$(dirname "$FOUND_MK")
-            echo "Found Android.mk in: $SRC_DIR"
+          # 1. ค้นหา Android.mk ตัวต้นฉบับ (ที่มีขนาดใหญ่กว่า 1KB) เพื่อดึงโฟลเดอร์ไลบรารีทั้งหมด
+          ORIG_MK=$(find _unpack -name "Android.mk" -size +1k | head -n 1)
+          if [ -n "$ORIG_MK" ]; then
+            SRC_DIR=$(dirname "$ORIG_MK")
+            echo "Found Base Project in: $SRC_DIR"
             cp -rf "$SRC_DIR"/. jni/
+          else
+            # กรณีอัปโหลดโฟลเดอร์ขึ้น Repo โดยตรงไม่ได้บีบ zip
+            FOUND_XDL=$(find . -maxdepth 4 -name "xdl.h" | head -n 1)
+            if [ -n "$FOUND_XDL" ]; then
+              BASE_DIR=$(dirname $(dirname "$FOUND_XDL"))
+              echo "Found Base Project dir: $BASE_DIR"
+              cp -rf "$BASE_DIR"/. jni/
+            fi
           fi
           
-          # ตรวจสอบว่ามีไฟล์ใหม่แยกอยู่หรือไม่ แล้วนำมาทับใน jni/
+          # ลบโฟลเดอร์ Kuydum เก่าออกถ้ามี
+          rm -rf jni/Kuydum
+          
+          # 2. ทับเฉพาะไฟล์โค้ดใหม่ของ SONTEEN SENSI (ไม่ทับ Android.mk)
           for f in Main.cpp Class.h Bypass.h Bools.h Rect.h ESP.h aimbot.h AIMKILL_OB55.h Aimsilent.h Chams.h AntiReport_Loby_Ban_Fixs_Update.h; do
-            NEW_FILE=$(find _unpack -name "$f" | sort | tail -n 1)
-            if [ -n "$NEW_FILE" ]; then
+            NEW_FILE=$(find _unpack . -maxdepth 4 -name "$f" -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
+            if [ -n "$NEW_FILE" ] && [ "$NEW_FILE" != "jni/$f" ]; then
               cp -f "$NEW_FILE" jni/
             fi
           done
           
+          # 3. แก้ชื่อโมดูลใน Android.mk ต้นฉบับให้เป็น SONTEEN (จะได้ไฟล์ libSONTEEN.so)
+          sed -i 's/^LOCAL_MODULE[[:space:]]*:=.*/LOCAL_MODULE := SONTEEN/g' jni/Android.mk
+          
+          echo "=== Files inside jni/ ==="
           ls -la jni/
       - uses: nttld/setup-ndk@v1
         id: ndk
