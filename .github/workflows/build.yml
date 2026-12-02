@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unpack and merge jni
         run: |
-          mkdir -p _unpack_base _unpack_new
+          mkdir -p _unpack_base _unpack_new jni
           if [ -f "base.zip" ]; then
             unzip -o base.zip -d _unpack_base
             if [ -d "_unpack_base/jni" ]; then
@@ -30,10 +30,17 @@ jobs:
             fi
           fi
       - uses: nttld/setup-ndk@v1
+        id: ndk
         with:
           ndk-version: r25c
-      - run: |
-          ${{ steps.setup-ndk.outputs.ndk-path }}/ndk-build \
+      - name: Build with ndk-build
+        run: |
+          NDK_BIN="${{ steps.ndk.outputs.ndk-path }}/ndk-build"
+          if [ ! -x "$NDK_BIN" ]; then
+            NDK_BIN=$(find /usr /opt /home -name "ndk-build" -type f 2>/dev/null | head -n 1)
+          fi
+          echo "Using NDK_BIN: $NDK_BIN"
+          "$NDK_BIN" \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=jni/Android.mk \
             NDK_APPLICATION_MK=jni/Application.mk
