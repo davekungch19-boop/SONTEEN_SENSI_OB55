@@ -45,18 +45,21 @@ jobs:
             fi
           done
           
-          # 4. สร้าง Symlink ตัวพิมพ์เล็ก-ใหญ่ครบทุกโฟลเดอร์ (แก้ dobby/dobby.h และ ImGui)
-          [ -d "jni/Dobby" ] && [ ! -e "jni/dobby" ] && ln -s Dobby jni/dobby
+          # 4. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และทุกไฟล์ Header ใน jni/ (จบปัญหาตัวเล็ก-ใหญ่ 100%)
+          find jni -depth -mindepth 1 | while read path; do
+            dir=$(dirname "$path")
+            base=$(basename "$path")
+            lower=$(echo "$base" | tr '[:upper:]' '[:lower:]')
+            if [ "$base" != "$lower" ] && [ ! -e "$dir/$lower" ]; then
+              ln -s "$base" "$dir/$lower"
+            fi
+          done
           [ -d "jni/Imgui" ] && [ ! -e "jni/ImGui" ] && ln -s Imgui jni/ImGui
-          [ -d "jni/fonts" ] && [ ! -e "jni/Fonts" ] && ln -s fonts jni/Fonts
-          [ -d "jni/struct" ] && [ ! -e "jni/Struct" ] && ln -s struct jni/Struct
-          [ -d "jni/unity" ] && [ ! -e "jni/Unity" ] && ln -s unity jni/Unity
           
-          # 5. สร้าง Android.mk ที่แยก libdobby.a ตาม Architecture (arm64-v8a / armeabi-v7a) อย่างถูกต้อง
+          # 5. สร้าง Android.mk
           cat << 'EOF' > jni/Android.mk
           LOCAL_PATH := $(call my-dir)
 
-          # Prebuilt Dobby Library แยกตาม ABI
           ifneq ($(wildcard $(LOCAL_PATH)/Dobby/$(TARGET_ARCH_ABI)/libdobby.a),)
           include $(CLEAR_VARS)
           LOCAL_MODULE := dobby_prebuilt
