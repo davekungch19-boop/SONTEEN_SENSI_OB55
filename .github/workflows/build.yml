@@ -46,12 +46,14 @@ jobs:
             rm -f "jni/Struct/$f"
           done
           
-          # 4. ล้างโค้ด Hook เก่าใน jni/Struct/Hook.h (เก็บไว้เฉพาะ #include พื้นฐาน กันชนกับ aimbot.h / Main.cpp)
-          if [ -f "jni/Struct/Hook.h" ]; then
-            grep -E '^[[:space:]]*#include' jni/Struct/Hook.h > jni/Struct/Hook.h.clean || true
-            sed -i '1i #pragma once' jni/Struct/Hook.h.clean
-            mv jni/Struct/Hook.h.clean jni/Struct/Hook.h
-          fi
+          # 4. ล้างโค้ดระบบโกงเก่าใน jni/Struct/ (Hook.h, AimKill.h ฯลฯ) ให้เหลือเฉพาะ #include พื้นฐาน
+          for old_h in jni/Struct/Hook.h jni/Struct/AimKill.h jni/Struct/Aimbot.h jni/Struct/Esp.h jni/Struct/Chams.h; do
+            if [ -f "$old_h" ]; then
+              grep -E '^[[:space:]]*#include' "$old_h" | grep -vE 'AimKill|Hook\.h' > "${old_h}.clean" || true
+              sed -i '1i #pragma once' "${old_h}.clean"
+              mv "${old_h}.clean" "$old_h"
+            fi
+          done
           
           # 5. บังคับใส่ #pragma once หัวไฟล์ .h ทุกตัวใน jni/ และ jni/Struct/
           for h in jni/*.h jni/Struct/*.h; do
