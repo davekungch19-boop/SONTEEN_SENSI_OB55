@@ -10,25 +10,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack and merge jni
+      - name: Auto-unpack all zips and locate jni
         run: |
-          mkdir -p _unpack_base _unpack_new jni
-          if [ -f "base.zip" ]; then
-            unzip -o base.zip -d _unpack_base
-            if [ -d "_unpack_base/jni" ]; then
-              cp -rf _unpack_base/jni/. jni/
-            else
-              cp -rf _unpack_base/. jni/
+          mkdir -p _unpack jni
+          for z in *.zip; do
+            if [ -f "$z" ]; then
+              echo "Unpacking $z..."
+              unzip -o "$z" -d _unpack
             fi
+          done
+          
+          # ค้นหาโฟลเดอร์ที่มี Android.mk อยู่ข้างใน
+          FOUND_MK=$(find _unpack -name "Android.mk" | head -n 1)
+          if [ -n "$FOUND_MK" ]; then
+            SRC_DIR=$(dirname "$FOUND_MK")
+            echo "Found Android.mk in: $SRC_DIR"
+            cp -rf "$SRC_DIR"/. jni/
           fi
-          if [ -f "SONTEEN_SENSI_OB55_Project.zip" ]; then
-            unzip -o SONTEEN_SENSI_OB55_Project.zip -d _unpack_new
-            if [ -d "_unpack_new/jni" ]; then
-              cp -rf _unpack_new/jni/. jni/
-            else
-              cp -rf _unpack_new/. jni/
+          
+          # ตรวจสอบว่ามีไฟล์ใหม่แยกอยู่หรือไม่ แล้วนำมาทับใน jni/
+          for f in Main.cpp Class.h Bypass.h Bools.h Rect.h ESP.h aimbot.h AIMKILL_OB55.h Aimsilent.h Chams.h AntiReport_Loby_Ban_Fixs_Update.h; do
+            NEW_FILE=$(find _unpack -name "$f" | sort | tail -n 1)
+            if [ -n "$NEW_FILE" ]; then
+              cp -f "$NEW_FILE" jni/
             fi
-          fi
+          done
+          
+          ls -la jni/
       - uses: nttld/setup-ndk@v1
         id: ndk
         with:
@@ -39,7 +47,6 @@ jobs:
           if [ ! -x "$NDK_BIN" ]; then
             NDK_BIN=$(find /usr /opt /home -name "ndk-build" -type f 2>/dev/null | head -n 1)
           fi
-          echo "Using NDK_BIN: $NDK_BIN"
           "$NDK_BIN" \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=jni/Android.mk \
