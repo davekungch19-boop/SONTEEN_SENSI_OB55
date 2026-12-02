@@ -1,4 +1,4 @@
-name: Build SONTEEN
+name: Build SONTEEN SENSI (All-in-One)
 
 on:
   workflow_dispatch:
@@ -10,63 +10,97 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack base jni and merge SONTEEN files
+
+      - name: Auto-Merge Base & SONTEEN Sources
         run: |
           mkdir -p _unpack jni
-          for z in *.zip; do
-            if [ -f "$z" ]; then
-              echo "Unpacking $z..."
-              unzip -o "$z" -d _unpack
-            fi
-          done
           
-          # 1. ค้นหา Android.mk ตัวต้นฉบับ (ที่มีขนาดใหญ่กว่า 1KB) เพื่อดึงโฟลเดอร์ไลบรารีทั้งหมด
-          ORIG_MK=$(find _unpack -name "Android.mk" -size +1k | head -n 1)
-          if [ -n "$ORIG_MK" ]; then
-            SRC_DIR=$(dirname "$ORIG_MK")
-            echo "Found Base Project in: $SRC_DIR"
-            cp -rf "$SRC_DIR"/. jni/
-          else
-            # กรณีอัปโหลดโฟลเดอร์ขึ้น Repo โดยตรงไม่ได้บีบ zip
-            FOUND_XDL=$(find . -maxdepth 4 -name "xdl.h" | head -n 1)
-            if [ -n "$FOUND_XDL" ]; then
-              BASE_DIR=$(dirname $(dirname "$FOUND_XDL"))
-              echo "Found Base Project dir: $BASE_DIR"
-              cp -rf "$BASE_DIR"/. jni/
-            fi
+          # 1. แตกไฟล์ ZIP ทั้งหมดแบบเงียบ (ไม่ให้ Log ล้น)
+          find . -maxdepth 3 -name "*.zip" -exec unzip -q -o {} -d _unpack \;
+          
+          # 2. ค้นหาโฟลเดอร์ที่มีไลบรารีต้นฉบับ (xdl, Dobby, Imgui ฯลฯ) แล้วก๊อปเข้า jni/
+          XDL_PATH=$(find _unpack . -maxdepth 5 -name "xdl.h" | head -n 1)
+          if [ -n "$XDL_PATH" ]; then
+            # ถอยกลับไปหาโฟลเดอร์ระดับ jni/ ที่มี Dobby หรือ Imgui อยู่ด้วย
+            CANDIDATE=$(dirname "$XDL_PATH")
+            while [ "$CANDIDATE" != "." ] && [ "$CANDIDATE" != "/" ]; do
+              if [ -d "$CANDIDATE/Dobby" ] || [ -d "$CANDIDATE/Imgui" ] || [ -d "$CANDIDATE/ImGui" ] || [ -d "$CANDIDATE/Struct" ]; then
+                echo "Found Base Library Root: $CANDIDATE"
+                cp -rf "$CANDIDATE"/. jni/
+                break
+              fi
+              CANDIDATE=$(dirname "$CANDIDATE")
+            done
           fi
           
-          # ลบโฟลเดอร์ Kuydum เก่าออกถ้ามี
+          # ลบโฟลเดอร์แบรนด์เก่าออก
           rm -rf jni/Kuydum
           
-          # 2. ทับเฉพาะไฟล์โค้ดใหม่ของ SONTEEN SENSI (ไม่ทับ Android.mk)
-          for f in Main.cpp Class.h Bypass.h Bools.h Rect.h ESP.h aimbot.h AIMKILL_OB55.h Aimsilent.h Chams.h AntiReport_Loby_Ban_Fixs_Update.h; do
-            NEW_FILE=$(find _unpack . -maxdepth 4 -name "$f" -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
-            if [ -n "$NEW_FILE" ] && [ "$NEW_FILE" != "jni/$f" ]; then
-              cp -f "$NEW_FILE" jni/
+          # 3. ก๊อปปี้ไฟล์โค้ดใหม่ของ SONTEEN SENSI ทั้งหมดมาทับ (เลือกตัวล่าสุด)
+          for f in Main.cpp Class.h Bypass.h Bools.h Rect.h ESP.h aimbot.h AIMKILL_OB55.h Aimsilent.h Chams.h AntiReport_Loby_Ban_Fixs_Update.h Application.mk; do
+            LATEST=$(find _unpack . -maxdepth 5 -name "$f" -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
+            if [ -n "$LATEST" ] && [ "$LATEST" != "jni/$f" ]; then
+              cp -f "$LATEST" jni/
             fi
           done
           
-          # 3. แก้ชื่อโมดูลใน Android.mk ต้นฉบับให้เป็น SONTEEN (จะได้ไฟล์ libSONTEEN.so)
-          sed -i 's/^LOCAL_MODULE[[:space:]]*:=.*/LOCAL_MODULE := SONTEEN/g' jni/Android.mk
+          # 4. แก้ปัญหาชื่อโฟลเดอร์ตัวพิมพ์เล็ก-ใหญ่บน Linux (เช่น Imgui vs ImGui)
+          [ -d "jni/Imgui" ] && [ ! -e "jni/ImGui" ] && ln -s Imgui jni/ImGui
+          [ -d "jni/fonts" ] && [ ! -e "jni/Fonts" ] && ln -s fonts jni/Fonts
+          [ -d "jni/struct" ] && [ ! -e "jni/Struct" ] && ln -s struct jni/Struct
           
-          echo "=== Files inside jni/ ==="
+          # 5. สร้าง Android.mk อัตโนมัติที่สแกนไฟล์ .cpp/.c และโฟลเดอร์ Header ทั้งหมดใน jni/
+          cat << 'EOF' > jni/Android.mk
+          LOCAL_PATH := $(call my-dir)
+          include $(CLEAR_VARS)
+
+          LOCAL_MODULE    := SONTEEN
+          LOCAL_CFLAGS    := -Wno-error=format-security -fvisibility=hidden -ffunction-sections -fdata-sections -w
+          LOCAL_CPPFLAGS  := -Wno-error=format-security -fvisibility=hidden -ffunction-sections -fdata-sections -w -std=c++17 -fexceptions -fpermissive
+          LOCAL_LDFLAGS   := -Wl,--gc-sections,--strip-all -llog -landroid -lEGL -lGLESv3 -ldl
+
+          # รวมโฟลเดอร์ Header ทั้งหมดอัตโนมัติ
+          ALL_DIRS := $(shell find $(LOCAL_PATH) -type d)
+          LOCAL_C_INCLUDES += $(ALL_DIRS)
+
+          # ค้นหาไฟล์ .cpp และ .c ทั้งหมดใน jni/ ยกเว้นไฟล์ test/example
+          CPP_FILES := $(shell find $(LOCAL_PATH) -type f \( -name "*.cpp" -o -name "*.c" \) ! -path "*/example*" ! -path "*/test*" ! -path "*/backends/imgui_impl_glfw*" ! -path "*/backends/imgui_impl_sdl*" ! -path "*/backends/imgui_impl_win32*" ! -path "*/backends/imgui_impl_dx*" ! -path "*/backends/imgui_impl_vulkan*" ! -path "*/backends/imgui_impl_metal*")
+          LOCAL_SRC_FILES := $(CPP_FILES:$(LOCAL_PATH)/%=%)
+
+          # ดึงไฟล์ .a สำเร็จรูปถ้ามีในโฟลเดอร์ Dobby หรืออื่นๆ
+          PREBUILT_LIBS := $(shell find $(LOCAL_PATH) -type f -name "*.a")
+          LOCAL_LDLIBS += $(PREBUILT_LIBS)
+
+          include $(BUILD_SHARED_LIBRARY)
+          EOF
+
+          # 6. ตั้งค่า Application.mk ให้รองรับทั้ง 64-bit และ 32-bit
+          cat << 'EOF' > jni/Application.mk
+          APP_ABI := arm64-v8a armeabi-v7a
+          APP_PLATFORM := android-24
+          APP_STL := c++_static
+          APP_OPTIM := release
+          EOF
+
+          echo "=== Verified jni/ Structure ==="
           ls -la jni/
+
       - uses: nttld/setup-ndk@v1
         id: ndk
         with:
           ndk-version: r25c
-      - name: Build with ndk-build
+
+      - name: Compile libSONTEEN.so
         run: |
           NDK_BIN="${{ steps.ndk.outputs.ndk-path }}/ndk-build"
-          if [ ! -x "$NDK_BIN" ]; then
-            NDK_BIN=$(find /usr /opt /home -name "ndk-build" -type f 2>/dev/null | head -n 1)
-          fi
-          "$NDK_BIN" \
+          [ ! -x "$NDK_BIN" ] && NDK_BIN=$(find /usr /opt /home -name "ndk-build" -type f 2>/dev/null | head -n 1)
+          echo "Using NDK: $NDK_BIN"
+          "$NDK_BIN" -j$(nproc) \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=jni/Android.mk \
             NDK_APPLICATION_MK=jni/Application.mk
+
       - uses: actions/upload-artifact@v4
         with:
-          name: libSONTEEN
+          name: libSONTEEN-OB55
           path: libs/
