@@ -18,14 +18,13 @@ jobs:
           # 1. แตกไฟล์ ZIP ทั้งหมดแบบเงียบ
           find . -maxdepth 3 -name "*.zip" -exec unzip -q -o {} -d _unpack \;
           
-          # 2. ค้นหาโฟลเดอร์ที่มีไลบรารีต้นฉบับ แล้วก๊อปเข้า jni/ (ข้ามถ้าเป็นโฟลเดอร์ jni เดียวกัน)
+          # 2. ค้นหาโฟลเดอร์ที่มีไลบรารีต้นฉบับ แล้วก๊อปเข้า jni/
           XDL_PATH=$(find _unpack . -maxdepth 5 -name "xdl.h" | head -n 1)
           if [ -n "$XDL_PATH" ]; then
             CANDIDATE=$(dirname "$XDL_PATH")
             while [ "$CANDIDATE" != "." ] && [ "$CANDIDATE" != "/" ]; do
               if [ -d "$CANDIDATE/Dobby" ] || [ -d "$CANDIDATE/Imgui" ] || [ -d "$CANDIDATE/ImGui" ] || [ -d "$CANDIDATE/Struct" ]; then
                 if [ "$(realpath "$CANDIDATE")" != "$(realpath jni)" ]; then
-                  echo "Copying Base Library from: $CANDIDATE"
                   cp -rf "$CANDIDATE"/. jni/
                 fi
                 break
@@ -34,10 +33,9 @@ jobs:
             done
           fi
           
-          # ลบโฟลเดอร์แบรนด์เก่าออก
           rm -rf jni/Kuydum
           
-          # 3. ก๊อปปี้ไฟล์โค้ดใหม่ของ SONTEEN SENSI มาทับ (ข้ามถ้าเป็นไฟล์เดียวกัน)
+          # 3. ก๊อปปี้ไฟล์โค้ดใหม่ของ SONTEEN SENSI มาทับ
           for f in Main.cpp Class.h Bypass.h Bools.h Rect.h ESP.h aimbot.h AIMKILL_OB55.h Aimsilent.h Chams.h AntiReport_Loby_Ban_Fixs_Update.h Application.mk; do
             LATEST=$(find _unpack . -maxdepth 5 -name "$f" -printf "%T@ %p\n" 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
             if [ -n "$LATEST" ] && [ -f "$LATEST" ]; then
@@ -47,29 +45,40 @@ jobs:
             fi
           done
           
-          # 4. แก้ปัญหาชื่อโฟลเดอร์ตัวพิมพ์เล็ก-ใหญ่บน Linux
+          # 4. สร้าง Symlink ตัวพิมพ์เล็ก-ใหญ่ครบทุกโฟลเดอร์ (แก้ dobby/dobby.h และ ImGui)
+          [ -d "jni/Dobby" ] && [ ! -e "jni/dobby" ] && ln -s Dobby jni/dobby
           [ -d "jni/Imgui" ] && [ ! -e "jni/ImGui" ] && ln -s Imgui jni/ImGui
           [ -d "jni/fonts" ] && [ ! -e "jni/Fonts" ] && ln -s fonts jni/Fonts
           [ -d "jni/struct" ] && [ ! -e "jni/Struct" ] && ln -s struct jni/Struct
+          [ -d "jni/unity" ] && [ ! -e "jni/Unity" ] && ln -s unity jni/Unity
           
-          # 5. สร้าง Android.mk อัตโนมัติ
+          # 5. สร้าง Android.mk ที่แยก libdobby.a ตาม Architecture (arm64-v8a / armeabi-v7a) อย่างถูกต้อง
           cat << 'EOF' > jni/Android.mk
           LOCAL_PATH := $(call my-dir)
-          include $(CLEAR_VARS)
 
+          # Prebuilt Dobby Library แยกตาม ABI
+          ifneq ($(wildcard $(LOCAL_PATH)/Dobby/$(TARGET_ARCH_ABI)/libdobby.a),)
+          include $(CLEAR_VARS)
+          LOCAL_MODULE := dobby_prebuilt
+          LOCAL_SRC_FILES := Dobby/$(TARGET_ARCH_ABI)/libdobby.a
+          include $(PREBUILT_STATIC_LIBRARY)
+          endif
+
+          include $(CLEAR_VARS)
           LOCAL_MODULE    := SONTEEN
           LOCAL_CFLAGS    := -Wno-error=format-security -fvisibility=hidden -ffunction-sections -fdata-sections -w
           LOCAL_CPPFLAGS  := -Wno-error=format-security -fvisibility=hidden -ffunction-sections -fdata-sections -w -std=c++17 -fexceptions -fpermissive
           LOCAL_LDFLAGS   := -Wl,--gc-sections,--strip-all -llog -landroid -lEGL -lGLESv3 -ldl
 
-          ALL_DIRS := $(shell find $(LOCAL_PATH) -type d)
+          ALL_DIRS := $(shell find -L $(LOCAL_PATH) -type d)
           LOCAL_C_INCLUDES += $(ALL_DIRS)
 
           CPP_FILES := $(shell find $(LOCAL_PATH) -type f \( -name "*.cpp" -o -name "*.c" \) ! -path "*/example*" ! -path "*/test*" ! -path "*/backends/imgui_impl_glfw*" ! -path "*/backends/imgui_impl_sdl*" ! -path "*/backends/imgui_impl_win32*" ! -path "*/backends/imgui_impl_dx*" ! -path "*/backends/imgui_impl_vulkan*" ! -path "*/backends/imgui_impl_metal*")
           LOCAL_SRC_FILES := $(CPP_FILES:$(LOCAL_PATH)/%=%)
 
-          PREBUILT_LIBS := $(shell find $(LOCAL_PATH) -type f -name "*.a")
-          LOCAL_LDLIBS += $(PREBUILT_LIBS)
+          ifneq ($(wildcard $(LOCAL_PATH)/Dobby/$(TARGET_ARCH_ABI)/libdobby.a),)
+          LOCAL_STATIC_LIBRARIES := dobby_prebuilt
+          endif
 
           include $(BUILD_SHARED_LIBRARY)
           EOF
@@ -82,9 +91,6 @@ jobs:
           APP_OPTIM := release
           EOF
 
-          echo "=== Verified jni/ Structure ==="
-          ls -la jni/
-
       - uses: nttld/setup-ndk@v1
         id: ndk
         with:
@@ -94,7 +100,6 @@ jobs:
         run: |
           NDK_BIN="${{ steps.ndk.outputs.ndk-path }}/ndk-build"
           [ ! -x "$NDK_BIN" ] && NDK_BIN=$(find /usr /opt /home -name "ndk-build" -type f 2>/dev/null | head -n 1)
-          echo "Using NDK: $NDK_BIN"
           "$NDK_BIN" -j$(nproc) \
             NDK_PROJECT_PATH=. \
             APP_BUILD_SCRIPT=jni/Android.mk \
