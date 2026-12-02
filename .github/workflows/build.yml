@@ -45,9 +45,19 @@ jobs:
             fi
           done
           
-          # 4. แก้ CascadiaCode.h ซ้ำซ้อน & แก้ path ImGui/Toggle.h ใน Main.cpp โดยตรง
+          # 4. แก้ path ใน Main.cpp ให้เรียก Toggle.h ตรงๆ และก๊อปปี้ Toggle.h มาไว้ใน jni/
           sed -i '/CascadiaCode\.h/d' jni/Main.cpp
-          sed -i 's|"ImGui/Toggle.h"|"Imgui/Toggle.h"|g' jni/Main.cpp
+          sed -i 's|#include "Im[Gg]ui/Toggle.h"|#include "Toggle.h"|g' jni/Main.cpp
+          
+          FOUND_TOGGLE=$(find _unpack jni -iname "Toggle.h" | head -n 1)
+          if [ -n "$FOUND_TOGGLE" ]; then
+            cp -f "$FOUND_TOGGLE" jni/Toggle.h 2>/dev/null || true
+          else
+            cat << 'EOF' > jni/Toggle.h
+          #pragma once
+          #include "imgui.h"
+          EOF
+          fi
           
           # 5. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และไฟล์ใน jni/
           find jni -depth -mindepth 1 | while read path; do
