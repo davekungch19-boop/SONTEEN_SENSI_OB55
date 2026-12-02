@@ -1,0 +1,43 @@
+name: Build SONTEEN
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack and merge jni
+        run: |
+          mkdir -p _unpack_base _unpack_new
+          if [ -f "base.zip" ]; then
+            unzip -o base.zip -d _unpack_base
+            if [ -d "_unpack_base/jni" ]; then
+              cp -rf _unpack_base/jni/. jni/
+            else
+              cp -rf _unpack_base/. jni/
+            fi
+          fi
+          if [ -f "SONTEEN_SENSI_OB55_Project.zip" ]; then
+            unzip -o SONTEEN_SENSI_OB55_Project.zip -d _unpack_new
+            if [ -d "_unpack_new/jni" ]; then
+              cp -rf _unpack_new/jni/. jni/
+            else
+              cp -rf _unpack_new/. jni/
+            fi
+          fi
+      - uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r25c
+      - run: |
+          ${{ steps.setup-ndk.outputs.ndk-path }}/ndk-build \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=jni/Android.mk \
+            NDK_APPLICATION_MK=jni/Application.mk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libSONTEEN
+          path: libs/
