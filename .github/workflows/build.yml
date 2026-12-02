@@ -46,14 +46,21 @@ jobs:
             rm -f "jni/Struct/$f"
           done
           
-          # 4. บังคับใส่ #pragma once หัวไฟล์ .h ทุกตัวใน jni/ และ jni/Struct/ (กัน include ซ้ำ 100%)
+          # 4. ล้างโค้ด Hook เก่าใน jni/Struct/Hook.h (เก็บไว้เฉพาะ #include พื้นฐาน กันชนกับ aimbot.h / Main.cpp)
+          if [ -f "jni/Struct/Hook.h" ]; then
+            grep -E '^[[:space:]]*#include' jni/Struct/Hook.h > jni/Struct/Hook.h.clean || true
+            sed -i '1i #pragma once' jni/Struct/Hook.h.clean
+            mv jni/Struct/Hook.h.clean jni/Struct/Hook.h
+          fi
+          
+          # 5. บังคับใส่ #pragma once หัวไฟล์ .h ทุกตัวใน jni/ และ jni/Struct/
           for h in jni/*.h jni/Struct/*.h; do
             if [ -f "$h" ]; then
               sed -i '1i #pragma once' "$h"
             fi
           done
           
-          # 5. แก้ path ใน Main.cpp ให้เรียก Toggle.h ตรงๆ และลบ CascadiaCode.h ที่ซ้ำ
+          # 6. แก้ path ใน Main.cpp ให้เรียก Toggle.h ตรงๆ และลบ CascadiaCode.h ที่ซ้ำ
           sed -i '/CascadiaCode\.h/d' jni/Main.cpp
           sed -i 's|#include "Im[Gg]ui/Toggle.h"|#include "Toggle.h"|g' jni/Main.cpp
           
@@ -67,7 +74,7 @@ jobs:
           EOF
           fi
           
-          # 6. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และไฟล์ใน jni/
+          # 7. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และไฟล์ใน jni/
           find jni -depth -mindepth 1 | while read path; do
             dir=$(dirname "$path")
             base=$(basename "$path")
@@ -77,7 +84,7 @@ jobs:
             fi
           done
           
-          # 7. สร้าง Android.mk อัตโนมัติ (แยก libdobby.a ตามสถาปัตยกรรม)
+          # 8. สร้าง Android.mk อัตโนมัติ (แยก libdobby.a ตามสถาปัตยกรรม)
           cat << 'EOF' > jni/Android.mk
           LOCAL_PATH := $(call my-dir)
 
@@ -107,7 +114,7 @@ jobs:
           include $(BUILD_SHARED_LIBRARY)
           EOF
 
-          # 8. ตั้งค่า Application.mk
+          # 9. ตั้งค่า Application.mk
           cat << 'EOF' > jni/Application.mk
           APP_ABI := arm64-v8a armeabi-v7a
           APP_PLATFORM := android-24
