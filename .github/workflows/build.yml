@@ -46,7 +46,7 @@ jobs:
             rm -f "jni/Struct/$f"
           done
           
-          # 4. ล้างโค้ดระบบโกงเก่าใน jni/Struct/ ทั้งหมด (รวม SilentAim.h ที่ชนกับ Aimsilent.h)
+          # 4. ล้างโค้ดระบบโกงเก่าใน jni/Struct/ ทั้งหมด
           for old_h in jni/Struct/Hook.h jni/Struct/AimKill.h jni/Struct/SilentAim.h jni/Struct/AimSilent.h jni/Struct/Aimbot.h jni/Struct/Esp.h jni/Struct/Chams.h; do
             if [ -f "$old_h" ]; then
               grep -E '^[[:space:]]*#include' "$old_h" | grep -vE 'AimKill|SilentAim|AimSilent|Hook\.h' > "${old_h}.clean" || true
@@ -55,7 +55,7 @@ jobs:
             fi
           done
           
-          # 5. เติมตัวแปรที่ขาดใน jni/Bools.h (g_GlWidth, g_GlHeight, AimKillSend, FastFire, AutoFire, EspGrenade ฯลฯ)
+          # 5. เติมตัวแปรที่ขาดทั้งหมดใน jni/Bools.h (รวม FiringDelay)
           cat << 'EOF' >> jni/Bools.h
 
           // Auto-patched missing globals for SONTEEN SENSI
@@ -68,11 +68,11 @@ jobs:
           bool AutoFireV2 = false;
           bool EspGrenade = false;
           bool EspAlert = false;
+          float FiringDelay = 0.05f;
           EOF
           
-          # 6. ตรวจสอบและเติม helper U3DStr ถ้ายังไม่มีใน Class.h
-          if ! grep -rq "U3DStr" jni/; then
-            cat << 'EOF' >> jni/Class.h
+          # 6. บังคับเติม helper U3DStr ใน jni/Class.h (แก้ error ใน AntiReport_Loby_Ban_Fixs_Update.h)
+          cat << 'EOF' >> jni/Class.h
 
           #ifndef U3DSTR_DEFINED
           #define U3DSTR_DEFINED
@@ -81,7 +81,6 @@ jobs:
           }
           #endif
           EOF
-          fi
           
           # 7. บังคับใส่ #pragma once หัวไฟล์ .h ทุกตัวใน jni/ และ jni/Struct/
           for h in jni/*.h jni/Struct/*.h; do
