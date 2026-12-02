@@ -45,7 +45,11 @@ jobs:
             fi
           done
           
-          # 4. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และทุกไฟล์ใน jni/
+          # 4. แก้ CascadiaCode.h ซ้ำซ้อน & แก้ path ImGui/Toggle.h ใน Main.cpp โดยตรง
+          sed -i '/CascadiaCode\.h/d' jni/Main.cpp
+          sed -i 's|"ImGui/Toggle.h"|"Imgui/Toggle.h"|g' jni/Main.cpp
+          
+          # 5. สร้าง Symlink ตัวพิมพ์เล็กให้ทุกโฟลเดอร์และไฟล์ใน jni/
           find jni -depth -mindepth 1 | while read path; do
             dir=$(dirname "$path")
             base=$(basename "$path")
@@ -54,30 +58,6 @@ jobs:
               ln -s "$base" "$dir/$lower"
             fi
           done
-          [ -d "jni/Imgui" ] && [ ! -e "jni/ImGui" ] && ln -s Imgui jni/ImGui
-          
-          # 5. ดึงไฟล์ฟอนต์ทั้งหมดจาก Imgui/fonts และเช็ก Toggle.h + CascadiaCode.h
-          mkdir -p jni/Imgui jni/fonts
-          [ -d "jni/Imgui/fonts" ] && cp -rf jni/Imgui/fonts/. jni/fonts/
-          
-          FOUND_TOGGLE=$(find -L jni _unpack -iname "Toggle.h" | head -n 1)
-          if [ -n "$FOUND_TOGGLE" ]; then
-            cp -f "$FOUND_TOGGLE" jni/Imgui/Toggle.h 2>/dev/null || true
-          else
-            cat << 'EOF' > jni/Imgui/Toggle.h
-          #pragma once
-          #include "imgui.h"
-          EOF
-          fi
-
-          FOUND_FONT=$(find -L jni _unpack -iname "CascadiaCode.h" | head -n 1)
-          if [ -n "$FOUND_FONT" ]; then
-            cp -f "$FOUND_FONT" jni/fonts/CascadiaCode.h 2>/dev/null || true
-          else
-            cat << 'EOF' > jni/fonts/CascadiaCode.h
-          #pragma once
-          EOF
-          fi
           
           # 6. สร้าง Android.mk อัตโนมัติ (แยก libdobby.a ตามสถาปัตยกรรม)
           cat << 'EOF' > jni/Android.mk
