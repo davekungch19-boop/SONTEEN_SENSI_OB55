@@ -81,7 +81,7 @@ jobs:
           #endif
           EOF
           
-          # 7. ดึงโฟลเดอร์ openssl ของจริงจากระบบ Ubuntu เข้า jni/openssl (จบปัญหา Tools.cpp 100%)
+          # 7. ดึงโฟลเดอร์ openssl ของจริงจากระบบ Ubuntu เข้า jni/openssl
           rm -rf jni/openssl
           if [ -d "/usr/include/openssl" ]; then
             cp -rf /usr/include/openssl jni/openssl
@@ -95,9 +95,10 @@ jobs:
             fi
           done
           
-          # 9. แก้ path ใน Main.cpp
+          # 9. แก้ path ตัวเล็ก-ใหญ่ใน Main.cpp และ Unity/Il2Cpp.cpp
           sed -i '/CascadiaCode\.h/d' jni/Main.cpp
           sed -i 's|#include "Im[Gg]ui/Toggle.h"|#include "Toggle.h"|g' jni/Main.cpp
+          [ -f "jni/Unity/Il2Cpp.cpp" ] && sed -i 's|"Il2cpp.h"|"Il2Cpp.h"|g' jni/Unity/Il2Cpp.cpp
           
           FOUND_TOGGLE=$(find _unpack jni -iname "Toggle.h" | head -n 1)
           if [ -n "$FOUND_TOGGLE" ]; then
